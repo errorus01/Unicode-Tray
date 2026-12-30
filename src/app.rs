@@ -52,6 +52,7 @@ const TRAY_MESSAGE: u32 = WM_APP + 0x31;
 const MENU_OPEN: usize = 1001;
 const MENU_EXIT: usize = 1002;
 const MENU_COMPOSE: usize = 1003;
+const MENU_HIDE_TRAY: usize = 1004;
 const CARET_TIMER_ID: usize = 0xCA01;
 const CF_UNICODETEXT: u32 = 13;
 const VISIBLE_ITEMS: usize = 40;
@@ -91,6 +92,7 @@ struct AppState {
     hovered: Option<usize>,
     visible: bool,
     tray_added: bool,
+    hide_tray_icon: bool,
     hotkey_registered: bool,
     render_error_shown: bool,
 }
@@ -120,6 +122,7 @@ impl AppState {
             hovered: None,
             visible: false,
             tray_added: false,
+            hide_tray_icon: false,
             hotkey_registered: false,
             render_error_shown: false,
         }
@@ -275,6 +278,10 @@ pub fn show_startup_error(message: &str) {
 }
 
 unsafe fn add_tray_icon(state: &mut AppState) -> windows::core::Result<()> {
+    if state.tray_added {
+        return Ok(());
+    }
+
     // Встроенный PNG декодируется Windows в настоящий HICON; никаких файлов
     // рядом с exe и системной заглушки IDI_APPLICATION не требуется.
     let icon = CreateIconFromResourceEx(
@@ -326,6 +333,24 @@ unsafe fn remove_tray_icon(state: &mut AppState) {
         let _ = DestroyIcon(state.tray_icon);
         state.tray_icon = windows::Win32::UI::WindowsAndMessaging::HICON::default();
     }
+}
+
+unsafe fn set_tray_icon_hidden(state: &mut AppState, hidden: bool) {
+    if hidden {
+        remove_tray_icon(state);
+        state.hide_tray_icon = true;
+    } else {
+        match add_tray_icon(state) {
+            Ok(()) => state.hide_tray_icon = false,
+            Err(error) => {
+                let body = wide(&format!("Не удалось вернуть значок в системный трей.\\n\\n{error}"));
+                let caption = wide("Unicode Tray");
+                let _ = MessageBoxW(Some(state.hwnd), PCWSTR(body.as_ptr()), PCWSTR(caption.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_ICONWARNING);
+                state.hide_tray_icon = true;
+            }
+        }
+    }
+    state.invalidate();
 }
 
 unsafe extern "system" fn window_proc(
@@ -408,6 +433,7 @@ unsafe extern "system" fn window_proc(
                     caret_visible: state.caret_visible,
                     case_pair_sort: state.case_pair_sort,
                     composer_open: state.compose_open,
+                    hide_tray_icon: state.hide_tray_icon,
                 };
                 let render_result = if let Some(renderer) = state.renderer.as_mut() {
                     renderer.render(&model)
@@ -549,6 +575,8 @@ unsafe extern "system" fn window_proc(
             let y = ((lparam.0 >> 16) & 0xffff) as u16 as i16 as i32;
             if hit_test_composer_button(x, y) {
                 open_composer(state);
+            } else if hit_test_tray_visibility(x, y) {
+                set_tray_icon_hidden(state, !state.hide_tray_icon);
             } else if hit_test_case_sort(x, y) {
                 state.case_pair_sort = !state.case_pair_sort;
                 state.scroll = 0;
@@ -800,6 +828,10 @@ fn hit_test_case_sort(x: i32, y: i32) -> bool {
     (601..=698).contains(&x) && (68..=103).contains(&y)
 }
 
+fn hit_test_tray_visibility(x: i32, y: i32) -> bool {
+    (535..=700).contains(&x) && (548..=580).contains(&y)
+}
+
 fn hit_test_search(x: i32, y: i32) -> bool {
     (20..=600).contains(&x) && (62..=109).contains(&y)
 }
@@ -836,16 +868,18 @@ fn hit_test_symbol(x: i32, y: i32) -> Option<usize> {
     Some(row * GRID_COLUMNS + col)
 }
 
-unsafe fn show_tray_menu(state: &AppState) {
+unsafe fn show_tray_menu(state: &mut AppState) {
     let menu = match CreatePopupMenu() {
         Ok(menu) => menu,
         Err(_) => return,
     };
     let open = wide("Открыть Unicode Tray");
     let compose = wide("Сборка текста");
+    let hide = wide("Скрыть в трее");
     let exit = wide("Выход");
     let _ = AppendMenuW(menu, MF_STRING, MENU_OPEN, PCWSTR(open.as_ptr()));
     let _ = AppendMenuW(menu, MF_STRING, MENU_COMPOSE, PCWSTR(compose.as_ptr()));
+    let _ = AppendMenuW(menu, MF_STRING, MENU_HIDE_TRAY, PCWSTR(hide.as_ptr()));
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR(null()));
     let _ = AppendMenuW(menu, MF_STRING, MENU_EXIT, PCWSTR(exit.as_ptr()));
 
@@ -867,6 +901,7 @@ unsafe fn show_tray_menu(state: &AppState) {
     match selected.0 as usize {
         MENU_OPEN => show_window_from_ptr(state.hwnd),
         MENU_COMPOSE => show_composer_from_ptr(state.hwnd),
+        MENU_HIDE_TRAY => set_tray_icon_hidden(state, true),
         MENU_EXIT => {
             let _ = DestroyWindow(state.hwnd);
         }
