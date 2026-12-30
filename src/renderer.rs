@@ -65,6 +65,7 @@ pub struct UiModel<'a> {
     pub caret_visible: bool,
     pub case_pair_sort: bool,
     pub composer_open: bool,
+    pub hide_tray_icon: bool,
 }
 
 struct Brushes {
@@ -348,12 +349,14 @@ impl Renderer {
                 format!("Колесо мыши — прокрутка   ·   {action_hint}")
             };
             draw_text(target, &footer, &self.small_format, rect(22.0, 548.0, 520.0, 578.0), &self.brushes.muted);
-            let visible_from = if total == 0 { 0 } else { model.scroll.min(total - 1) + 1 };
-            let visible_to = (model.scroll + VISIBLE_ITEMS).min(total);
-            let range = if total == 0 { "0 / 0".to_owned() } else {
-                format!("{}–{} / {}", visible_from, visible_to, total)
-            };
-            draw_text(target, &range, &self.centered_small_format, rect(535.0, 548.0, 695.0, 578.0), &self.brushes.muted);
+            let tray_toggle_brush = if model.hide_tray_icon { &self.brushes.accent } else { &self.brushes.panel };
+            fill_round(target, rect(535.0, 548.0, 698.0, 580.0), 7.0, tray_toggle_brush);
+            let checkbox_brush = if model.hide_tray_icon { &self.brushes.text } else { &self.brushes.input };
+            fill_round(target, rect(544.0, 556.0, 560.0, 572.0), 4.0, checkbox_brush);
+            if model.hide_tray_icon {
+                draw_text(target, "✓", &self.centered_small_format, rect(544.0, 555.0, 560.0, 573.0), &self.brushes.accent);
+            }
+            draw_text(target, "Скрывать в трее", &self.small_format, rect(566.0, 553.0, 692.0, 576.0), &self.brushes.text);
 
             target.EndDraw(None, None)?;
             // IDXGISwapChain::Present exposes HRESULT directly in windows 0.62.2.
