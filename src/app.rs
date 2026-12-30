@@ -998,3 +998,174 @@ unsafe fn open_composer(state: &mut AppState) {
             WS_CHILD | WS_VISIBLE,
             12,
             0,
+            300,
+            24,
+            Some(composer),
+            None,
+            Some(state.instance),
+            None,
+        );
+
+        match (edit, copy, clear, status) {
+            (Ok(edit), Ok(copy), Ok(clear), Ok(status)) => {
+                state.compose_edit = edit;
+                state.compose_copy = copy;
+                state.compose_clear = clear;
+                state.compose_status = status;
+            }
+            _ => {
+                let _ = DestroyWindow(composer);
+                state.compose_hwnd = HWND::default();
+                return;
+            }
+        }
+    }
+
+    state.compose_open = true;
+    state.invalidate();
+    layout_composer(state);
+    let _ = ShowWindow(state.compose_hwnd, SW_SHOW);
+    let _ = SetForegroundWindow(state.compose_hwnd);
+    if !state.compose_edit.0.is_null() {
+        let _ = SetFocus(Some(state.compose_edit));
+    }
+}
+
+unsafe fn layout_composer(state: &AppState) {
+    if state.compose_hwnd.0.is_null() {
+        return;
+    }
+    let mut client = RECT::default();
+    if GetClientRect(state.compose_hwnd, &mut client).is_err() {
+        return;
+    }
+    let width = client.right - client.left;
+    let height = client.bottom - client.top;
+    let editor_height = (height - 64).max(90);
+    if !state.compose_edit.0.is_null() {
+        let _ = MoveWindow(state.compose_edit, 12, 12, (width - 24).max(120), editor_height, true);
+    }
+    if !state.compose_status.0.is_null() {
+        let _ = MoveWindow(state.compose_status, 14, height - 42, (width - 250).max(100), 24, true);
+    }
+    if !state.compose_copy.0.is_null() {
+        let _ = MoveWindow(state.compose_copy, width - 236, height - 48, 108, 30, true);
+    }
+    if !state.compose_clear.0.is_null() {
+        let _ = MoveWindow(state.compose_clear, width - 120, height - 48, 108, 30, true);
+    }
+}
+
+unsafe extern "system" fn composer_window_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppState;
+    if message == WM_NCCREATE {
+        let create = &*(lparam.0 as *const CREATESTRUCTW);
+        let ptr = create.lpCreateParams as *mut AppState;
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
+        return LRESULT(1);
+    }
+    if state_ptr.is_null() {
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    let state = &mut *state_ptr;
+
+    match message {
+        WM_SIZE => {
+            layout_composer(state);
+            LRESULT(0)
+        }
+        WM_COMMAND => {
+            let sender = HWND(lparam.0 as *mut c_void);
+            if sender == state.compose_copy {
+                let mut buffer = vec![0u16; 65_536];
+                let length = GetWindowTextW(state.compose_edit, &mut buffer).max(0) as usize;
+                let value = String::from_utf16_lossy(&buffer[..length.min(buffer.len())]);
+                if copy_unicode_text(hwnd, &value).is_ok() {
+                    let message = wide("Весь текст скопирован в буфер обмена.");
+                    let _ = SetWindowTextW(state.compose_status, PCWSTR(message.as_ptr()));
+                }
+            } else if sender == state.compose_clear {
+                let empty = wide("");
+                let _ = SetWindowTextW(state.compose_edit, PCWSTR(empty.as_ptr()));
+                let status = wide("Поле очищено.");
+                let _ = SetWindowTextW(state.compose_status, PCWSTR(status.as_ptr()));
+                let _ = SetFocus(Some(state.compose_edit));
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            state.compose_open = false;
+            let _ = ShowWindow(hwnd, SW_HIDE);
+            state.invalidate();
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            state.compose_open = false;
+            state.invalidate();
+            state.compose_hwnd = HWND::default();
+            state.compose_edit = HWND::default();
+            state.compose_copy = HWND::default();
+            state.compose_clear = HWND::default();
+            state.compose_status = HWND::default();
+            LRESULT(0)
+        }
+        WM_NCDESTROY => {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            DefWindowProcW(hwnd, message, wparam, lparam)
+        }
+        _ => DefWindowProcW(hwnd, message, wparam, lparam),
+    }
+}
+
+unsafe fn show_composer_from_ptr(hwnd: HWND) {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppState;
+    if !ptr.is_null() {
+        let state = &mut *ptr;
+        // Пункт меню трея должен открыть обе панели: палитра остаётся
+        // источником символов, редактор — местом для сборки строки.
+        if !state.visible {
+            show_window(state);
+        }
+        open_composer(state);
+    }
+}
+
+unsafe fn show_window_from_ptr(hwnd: HWND) {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppState;
+    if !ptr.is_null() {
+        show_window(&mut *ptr);
+    }
+}
+
+fn wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::{next_utf16_boundary, previous_utf16_boundary, remove_utf16_scalar_before};
+
+    #[test]
+    fn caret_navigation_skips_surrogate_pairs() {
+        let text: Vec<u16> = "A😀B".encode_utf16().collect();
+        assert_eq!(previous_utf16_boundary(&text, 3), 1);
+        assert_eq!(next_utf16_boundary(&text, 1), 3);
+    }
+
+    #[test]
+    fn backspace_removes_one_unicode_scalar() {
+        let mut text: Vec<u16> = "A😀B".encode_utf16().collect();
+        let mut caret = 3;
+
+        remove_utf16_scalar_before(&mut text, &mut caret);
+
+        assert_eq!(String::from_utf16(&text).unwrap(), "AB");
+        assert_eq!(caret, 1);
+    }
+}
