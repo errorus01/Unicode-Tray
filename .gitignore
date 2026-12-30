@@ -1,0 +1,4 @@
+/target/
+/src/glyph_outlines.rs
+/src/modifier_outlines.rs
+/src/modifier_block_outlines.rs

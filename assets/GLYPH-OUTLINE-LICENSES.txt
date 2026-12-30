@@ -1,0 +1,59 @@
+Glyph outline attribution and licensing
+========================================
+
+The repository contains generated integer-coordinate vector contours only.
+No source TTF/OTF font files are included or installed by the application.
+The outlines are part of the application source and are drawn with Direct2D.
+
+Source font families used for selected glyph contours:
+
+1. Noto Sans / Noto Sans Glagolitic / Noto Sans Adlam / Noto Sans Mende Kikakui
+   Copyright notices in upstream font metadata: Google LLC / Google Inc. and
+   their contributors/designers. SIL Open Font License 1.1.
+   Source repositories:
+     https://github.com/notofonts/latin-greek-cyrillic
+     https://github.com/notofonts/glagolitic
+     https://github.com/notofonts/adlam
+     https://github.com/notofonts/mende-kikakui
+   Complete OFL-1.1 text: NOTO-LICENSE.txt
+
+2. Andika
+   Copyright (c) 2004-2023 SIL International.
+   Reserved Font Names: Andika and SIL.
+   SIL Open Font License 1.1.
+   Source: https://software.sil.org/andika/
+   The complete OFL-1.1 text is included in NOTO-LICENSE.txt; the same OFL
+   version governs these derived vector contours. The source font is not shipped.
+
+3. DejaVu Sans
+   Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved.
+   DejaVu modifications are in the public domain.
+   Bitstream Vera license text: DEJAVU-LICENSE.txt
+   Source: https://dejavu-fonts.github.io/
+
+Generated/fallback contours:
+
+- Some combining marks without usable glyph positioning in a font are built
+  from geometric paths and a dotted-circle carrier. A font that outputs only
+  the carrier is rejected rather than being treated as a successful glyph.
+- A small set of new Latin Extended-D characters for which the source fonts
+  have no assigned outline is shown using a related letterform as a preview.
+  The selected/copied code point and Unicode name are still the exact target
+  character. The preview shape for those entries is an approximation, not an
+  authoritative specimen of the encoded glyph.
+- Font-derived coordinates are normalized to a common 1000-unit em space.
+
+The Unicode names and character assignments are separately governed by the
+Unicode License v3 in ../UNICODE-LICENSE.txt.
+
+FreeSerif modifier glyph outlines: generated from FreeSerif OTF. See FREESERIF-LICENSE.txt for copyright and license terms.
+
+
+Gentium Plus-derived modifier outlines
+--------------------------------------
+Copyright (c) 2003-2023 SIL International.
+The embedded outlines for Cyrillic Extended-D and Latin Extended-F are derived from
+Gentium Plus and distributed under the SIL Open Font License 1.1. See
+GENTIUMPLUS-LICENSE.txt. Seven code points absent from that font use glyph outlines
+from their canonical Unicode compatibility bases: FreeSerif supplies U+1E04A and
+U+1E06C; Gentium Plus base glyphs supply U+107BB..U+107BF.
