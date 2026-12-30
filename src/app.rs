@@ -343,7 +343,7 @@ unsafe fn set_tray_icon_hidden(state: &mut AppState, hidden: bool) {
         match add_tray_icon(state) {
             Ok(()) => state.hide_tray_icon = false,
             Err(error) => {
-                let body = wide(&format!("Не удалось вернуть значок в системный трей.\\n\\n{error}"));
+                let body = wide(&format!("Не удалось вернуть значок в системный трей.\n\n{error}"));
                 let caption = wide("Unicode Tray");
                 let _ = MessageBoxW(Some(state.hwnd), PCWSTR(body.as_ptr()), PCWSTR(caption.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_ICONWARNING);
                 state.hide_tray_icon = true;
